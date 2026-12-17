@@ -14,6 +14,20 @@ const initialState: AlbumsState = {
   albumImages: [],
 };
 
+const adjustSelectedAlbumImageCount = (state: AlbumsState, delta: 1 | -1) => {
+  if (!state.selectedAlbum) return;
+
+  const nextCount = Math.max(0, state.selectedAlbum.image_count + delta);
+  state.selectedAlbum.image_count = nextCount;
+
+  const listAlbum = state.albums.find(
+    (album) => album.id === state.selectedAlbum?.id,
+  );
+  if (listAlbum) {
+    listAlbum.image_count = Math.max(0, listAlbum.image_count + delta);
+  }
+};
+
 const albumsSlice = createSlice({
   name: 'albums',
   initialState,
@@ -33,6 +47,9 @@ const albumsSlice = createSlice({
       if (index !== -1) {
         state.albums[index] = action.payload;
       }
+      if (state.selectedAlbum?.id === action.payload.id) {
+        state.selectedAlbum = action.payload;
+      }
     },
 
     removeAlbum(state, action: PayloadAction<string>) {
@@ -46,6 +63,15 @@ const albumsSlice = createSlice({
     },
 
     setSelectedAlbum(state, action: PayloadAction<Album | null>) {
+      // Clear previous album's photos when deselecting or switching albums,
+      // while keeping images if the same album reloads or images arrived first.
+      if (
+        action.payload === null ||
+        (state.selectedAlbum !== null &&
+          state.selectedAlbum.id !== action.payload.id)
+      ) {
+        state.albumImages = [];
+      }
       state.selectedAlbum = action.payload;
     },
 
@@ -54,19 +80,22 @@ const albumsSlice = createSlice({
     },
 
     addImageToAlbum(state, action: PayloadAction<Image>) {
-      state.albumImages.push(action.payload);
-      if (state.selectedAlbum) {
-        state.selectedAlbum.image_count += 1;
+      if (state.albumImages.some((image) => image.id === action.payload.id)) {
+        return;
       }
+      state.albumImages.push(action.payload);
+      adjustSelectedAlbumImageCount(state, 1);
     },
 
     removeImageFromAlbumState(state, action: PayloadAction<string>) {
-      state.albumImages = state.albumImages.filter(
+      const nextImages = state.albumImages.filter(
         (image) => image.id !== action.payload,
       );
-      if (state.selectedAlbum && state.selectedAlbum.image_count > 0) {
-        state.selectedAlbum.image_count -= 1;
+      if (nextImages.length === state.albumImages.length) {
+        return;
       }
+      state.albumImages = nextImages;
+      adjustSelectedAlbumImageCount(state, -1);
     },
 
     clearAlbumImages(state) {
